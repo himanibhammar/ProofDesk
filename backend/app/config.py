@@ -24,4 +24,8 @@ MODEL_CACHE_DIR: str = os.getenv("MODEL_CACHE_DIR", str(BACKEND_DIR / "model_cac
 EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 
 # How many chunks a search returns.
-SEARCH_K: int = int(os.getenv("SEARCH_K", "4"))
+SEARCH_K: int = int(os.getenv("SEARCH_K", "6"))
+
+# AI provider. The key is never configured here: each request brings its own.
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+PROVIDER_TIMEOUT_SECONDS: int = int(os.getenv("PROVIDER_TIMEOUT_SECONDS", "60"))

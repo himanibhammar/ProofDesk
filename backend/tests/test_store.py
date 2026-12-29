@@ -1,4 +1,4 @@
-from app import config, store
+from app import config, embeddings, store
 from test_documents import client, make_pdf, upload
 
 ALICE = {"X-Session-ID": "session-alice-000001"}
@@ -83,3 +83,19 @@ def test_search_finds_the_right_page_among_more_chunks_than_k() -> None:
 def test_collection_uses_cosine_distance() -> None:
     upload(("a.pdf", make_pdf(["Exact sentence to match."])), headers=ALICE)
     assert store._collection().configuration["hnsw"]["space"] == "cosine"
+
+
+def test_title_is_embedded_with_every_chunk_but_not_stored(monkeypatch) -> None:
+    embedded: list[str] = []
+    real = embeddings.embed_passages
+
+    def record(texts: list[str]) -> list[list[float]]:
+        embedded.extend(texts)
+        return real(texts)
+
+    monkeypatch.setattr(embeddings, "embed_passages", record)
+    upload(("a.pdf", make_pdf(["Travel Handbook"], ["Claims close after a month."])), headers=ALICE)
+
+    assert embedded[1] == "Travel Handbook\nClaims close after a month."
+    results = store.search(ALICE["X-Session-ID"], "When do claims close?", 2)
+    assert sorted(r.text for r in results) == ["Claims close after a month.", "Travel Handbook"]

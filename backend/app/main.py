@@ -4,12 +4,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app import config, embeddings, store
+from app import config, embeddings, gemini, store
+from app.answering import Source, ask_model, build_prompt
 from app.chunking import build_chunks
+from app.llm import Provider, ProviderError
 from app.pdf import PdfError, extract_pdf
 
 @asynccontextmanager
@@ -51,6 +53,35 @@ class UploadResponse(BaseModel):
 
 class DocumentList(BaseModel):
     documents: list[store.DocumentInfo]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._/-]{1,100}$")
+
+
+class AskResponse(BaseModel):
+    found: bool
+    answer: str
+    sources: list[Source]  # not yet verified against the chunks
+    passages: list[store.SearchResult]
+
+
+def get_provider() -> Provider:
+    """The one place a provider is chosen; tests replace it with a fake."""
+    return gemini.generate
+
+
+def require_api_key(
+    # No validation rules here: FastAPI would repeat a rejected value in its error.
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> str:
+    key = (x_api_key or "").strip()
+    if not key:
+        raise HTTPException(401, "Enter your Gemini API key.")
+    if not (key.isascii() and key.isprintable() and " " not in key and len(key) <= 500):
+        raise HTTPException(401, "That does not look like an API key.")
+    return key
 
 
 @app.get("/health")
@@ -122,3 +153,31 @@ def delete_document(document_id: str, session_id: SessionId) -> None:
     # Another session's document gets the same 404, so its existence is not revealed.
     if not store.delete_document(session_id, document_id):
         raise HTTPException(404, "Document not found.")
+
+
+@app.post("/ask")
+def ask(
+    request: AskRequest,
+    session_id: SessionId,
+    api_key: Annotated[str, Depends(require_api_key)],
+    provider: Annotated[Provider, Depends(get_provider)],
+) -> AskResponse:
+    question = request.question.strip()
+    documents = store.list_documents(session_id)
+    if not documents:
+        return AskResponse(
+            found=False,
+            answer="No documents are uploaded yet. Upload a PDF first.",
+            sources=[],
+            passages=[],
+        )
+
+    passages = store.search(session_id, question, config.SEARCH_K)
+    prompt = build_prompt(question, documents, passages)
+    try:
+        answer = ask_model(provider, api_key, request.model or config.GEMINI_MODEL, prompt)
+    except ProviderError as error:
+        raise HTTPException(error.status_code, str(error)) from None
+    return AskResponse(
+        found=answer.found, answer=answer.answer, sources=answer.sources, passages=passages
+    )

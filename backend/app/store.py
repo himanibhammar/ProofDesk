@@ -69,7 +69,11 @@ def add_document(session_id: str, chunks: list[Chunk], page_count: int) -> str |
         if duplicate["metadatas"]:
             return str(duplicate["metadatas"][0]["file_name"])
 
-        vectors = embeddings.embed_passages([chunk.text for chunk in chunks])
+        # Embed with the document's title so later pages keep their context.
+        # Only the original text is stored and quoted.
+        vectors = embeddings.embed_passages(
+            [f"{chunk.opening.split(chr(10))[0]}\n{chunk.text}" for chunk in chunks]
+        )
         metadatas = [
             {
                 "session_id": session_id,
