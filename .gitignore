@@ -7,9 +7,13 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.pytest_tmp/
 
 # ChromaDB data (contains text from uploaded documents)
 chroma_data/
+
+# Downloaded embedding model
+model_cache/
 
 # Node (frontend/.gitignore covers the rest)
 node_modules/

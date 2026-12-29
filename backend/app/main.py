@@ -1,16 +1,25 @@
 import hashlib
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app import config
+from app import config, embeddings, store
 from app.chunking import build_chunks
 from app.pdf import PdfError, extract_pdf
 
-app = FastAPI(title="ProofDesk")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Load the model at startup, so the first upload is not slow and failures show early.
+    embeddings.get_model()
+    yield
+
+
+app = FastAPI(title="ProofDesk", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,13 +49,17 @@ class UploadResponse(BaseModel):
     documents: list[UploadResult]
 
 
+class DocumentList(BaseModel):
+    documents: list[store.DocumentInfo]
+
+
 @app.get("/health")
 def health() -> Health:
     return Health(status="ok")
 
 
-def process_file(file: UploadFile) -> UploadResult:
-    """Validate, extract and chunk one file. A bad file only affects its own result."""
+def process_file(file: UploadFile, session_id: str) -> UploadResult:
+    """Validate, extract, chunk and store one file. A bad file only affects its own result."""
     file_name = file.filename or "unnamed.pdf"
     # Read one byte past the limit: enough to know the file is too large.
     limit = config.MAX_FILE_MB * 1024 * 1024
@@ -72,6 +85,14 @@ def process_file(file: UploadFile) -> UploadResult:
         size=config.CHUNK_SIZE,
         overlap=config.CHUNK_OVERLAP,
     )
+    existing = store.add_document(session_id, chunks, pdf.page_count)
+    if existing is not None:
+        return UploadResult(
+            file_name=file_name,
+            status="error",
+            message=f"This file is already uploaded as '{existing}'.",
+        )
+
     skipped = pdf.page_count - len(pdf.pages)
     return UploadResult(
         file_name=file_name,
@@ -86,7 +107,18 @@ def process_file(file: UploadFile) -> UploadResult:
 # A plain `def` makes FastAPI run this in a thread, so parsing does not block the server.
 @app.post("/documents")
 def upload_documents(files: list[UploadFile], session_id: SessionId) -> UploadResponse:
-    # Chunks are not stored yet; ChromaDB (keyed by session_id) comes next.
     if len(files) > config.MAX_FILES:
         raise HTTPException(400, f"Upload at most {config.MAX_FILES} files at a time.")
-    return UploadResponse(documents=[process_file(file) for file in files])
+    return UploadResponse(documents=[process_file(file, session_id) for file in files])
+
+
+@app.get("/documents")
+def list_documents(session_id: SessionId) -> DocumentList:
+    return DocumentList(documents=store.list_documents(session_id))
+
+
+@app.delete("/documents/{document_id}", status_code=204)
+def delete_document(document_id: str, session_id: SessionId) -> None:
+    # Another session's document gets the same 404, so its existence is not revealed.
+    if not store.delete_document(session_id, document_id):
+        raise HTTPException(404, "Document not found.")

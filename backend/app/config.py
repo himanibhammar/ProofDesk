@@ -1,6 +1,9 @@
 """Settings read from environment variables. No API keys belong here."""
 
 import os
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 # The only browser origin allowed to call this API.
 FRONTEND_ORIGIN: str = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
@@ -12,3 +15,13 @@ MAX_FILES: int = int(os.getenv("MAX_FILES", "10"))
 # Chunk sizes, in characters.
 CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "1000"))
 CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "150"))
+
+# Where ChromaDB and the embedding model are kept on disk.
+CHROMA_DIR: str = os.getenv("CHROMA_DIR", str(BACKEND_DIR / "chroma_data"))
+MODEL_CACHE_DIR: str = os.getenv("MODEL_CACHE_DIR", str(BACKEND_DIR / "model_cache"))
+
+# Small English model that runs on the CPU. Changing it needs an empty CHROMA_DIR.
+EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+
+# How many chunks a search returns.
+SEARCH_K: int = int(os.getenv("SEARCH_K", "4"))
