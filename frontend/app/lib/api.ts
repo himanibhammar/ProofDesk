@@ -1,4 +1,5 @@
 // Calls to the FastAPI backend. The types mirror the Pydantic models in backend/app.
+import { PROVIDERS, ProviderId } from "./providers";
 import { getSessionId } from "./session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -14,6 +15,7 @@ export type UploadResult = {
   file_name: string;
   status: "ok" | "error";
   message: string;
+  document_id: string | null; // set when the file was stored
 };
 
 export type Citation = {
@@ -25,6 +27,7 @@ export type Citation = {
 
 export type Passage = {
   chunk_id: string;
+  document_id: string;
   file_name: string;
   page: number;
   text: string;
@@ -38,6 +41,11 @@ export type AskResponse = {
   passages: Passage[];
   dropped_sources: number;
 };
+
+/** The document a citation points into: a source cites one of the retrieved passages. */
+export function documentIdOf(response: AskResponse, source: Citation): string | undefined {
+  return response.passages.find((passage) => passage.chunk_id === source.chunk_id)?.document_id;
+}
 
 /** Send a request with the session ID. Throws an Error whose message can be shown to the user. */
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
@@ -82,18 +90,19 @@ export async function deleteDocument(documentId: string): Promise<void> {
 /** The key goes only into the X-API-Key header of this one request. */
 export async function askQuestion(
   question: string,
+  provider: ProviderId,
   model: string,
   apiKey: string,
 ): Promise<AskResponse> {
   const key = apiKey.trim();
-  if (!key) throw new Error("Enter your Gemini API key.");
+  if (!key) throw new Error(`Enter your ${PROVIDERS[provider].label} API key.`);
   // fetch cannot put other characters in a header, and would fail with a confusing error.
   if (!/^[\x21-\x7e]+$/.test(key)) throw new Error("That does not look like an API key.");
 
   const response = await request("/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": key },
-    body: JSON.stringify({ question, model: model.trim() || null }),
+    body: JSON.stringify({ question, provider, model: model.trim() || null }),
   });
   return response.json();
 }

@@ -1,1 +1,85 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Light theme only: dark styles in the shadcn components stay off. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+:root {
+  --background: #fbfaf7; /* warm white */
+  --foreground: #12213b; /* deep navy */
+  --popover: #ffffff;
+  --primary: #1c5a78; /* petrol blue */
+  --primary-foreground: #ffffff;
+  --teal: #3f7f7c; /* muted teal: evidence */
+  --teal-soft: #e7f1f0;
+  --muted: #eef1f3; /* mist grey */
+  --muted-foreground: #586579;
+  --destructive: #a32d2d;
+  --border: #dfe3e8;
+  --input: #cfd5dd;
+  --ring: #3f7f7c;
+  --radius: 0.5rem;
+  --sidebar: #12213b;
+  --sidebar-foreground: #dfe5ee;
+  --sidebar-accent: #213556;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2a3d5e;
+  --sidebar-ring: #7fb5b2;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Covers the CSS transitions of the drawers, dialog and sidebar. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
