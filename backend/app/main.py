@@ -8,11 +8,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app import config, embeddings, gemini, store
+from app import config, embeddings, store
 from app.answering import ask_model, build_prompt
 from app.chunking import build_chunks
 from app.llm import Provider, ProviderError
 from app.pdf import PdfError, extract_pdf
+from app.providers import PROVIDERS
 from app.verify import Citation, verify_sources
 
 # Fixed refusals: the model's own unproven text is never shown.
@@ -64,6 +65,7 @@ class DocumentList(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    provider: Literal["gemini", "openai", "anthropic"] = "gemini"
     model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._/-]{1,100}$")
 
 
@@ -75,18 +77,19 @@ class AskResponse(BaseModel):
     dropped_sources: int = 0  # sources whose quote or chunk ID did not check out
 
 
-def get_provider() -> Provider:
+def get_provider(request: AskRequest) -> Provider:
     """The one place a provider is chosen; tests replace it with a fake."""
-    return gemini.generate
+    return PROVIDERS[request.provider].generate
 
 
 def require_api_key(
+    request: AskRequest,
     # No validation rules here: FastAPI would repeat a rejected value in its error.
     x_api_key: Annotated[str | None, Header()] = None,
 ) -> str:
     key = (x_api_key or "").strip()
     if not key:
-        raise HTTPException(401, "Enter your Gemini API key.")
+        raise HTTPException(401, f"Enter your {PROVIDERS[request.provider].label} API key.")
     if not (key.isascii() and key.isprintable() and " " not in key and len(key) <= 500):
         raise HTTPException(401, "That does not look like an API key.")
     return key
@@ -183,7 +186,8 @@ def ask(
     passages = store.search(session_id, question, config.SEARCH_K)
     prompt = build_prompt(question, documents, passages)
     try:
-        answer = ask_model(provider, api_key, request.model or config.GEMINI_MODEL, prompt)
+        model = request.model or PROVIDERS[request.provider].default_model
+        answer = ask_model(provider, api_key, model, prompt)
     except ProviderError as error:
         raise HTTPException(error.status_code, str(error)) from None
 

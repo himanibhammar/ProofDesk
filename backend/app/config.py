@@ -28,4 +28,6 @@ SEARCH_K: int = int(os.getenv("SEARCH_K", "6"))
 
 # AI provider. The key is never configured here: each request brings its own.
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 PROVIDER_TIMEOUT_SECONDS: int = int(os.getenv("PROVIDER_TIMEOUT_SECONDS", "60"))
