@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 # A gap wider than this many text heights is treated as a table column break.
 COLUMN_GAP_RATIO = 1.5
+# Letters further apart than this fraction of the font size belong to different words.
+# A fixed distance would glue words together in PDFs that have no space characters (LaTeX).
+WORD_GAP_RATIO = 0.15
 # Words whose tops differ by at most this many points are on the same line.
 LINE_TOLERANCE = 3
 
@@ -31,8 +34,7 @@ class ExtractedPdf:
 
 def page_text(page: Page) -> str:
     """Return the page's lines top to bottom, marking wide gaps with ' | '."""
-    # extract_words splits on the PDF's own space characters, however narrow they are.
-    words = page.extract_words()
+    words = page.extract_words(x_tolerance_ratio=WORD_GAP_RATIO)
     lines: list[str] = []
     for line in cluster_objects(words, "top", LINE_TOLERANCE):
         line.sort(key=lambda word: word["x0"])

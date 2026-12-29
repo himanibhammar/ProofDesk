@@ -156,3 +156,16 @@ def test_small_fonts_keep_word_spaces() -> None:
     pdf.drawString(50, 800, "Leave builds up every month")
     pdf.save()
     assert extract_pdf(buffer.getvalue()).pages[0][1] == "Leave builds up every month"
+
+
+def test_words_without_space_characters_are_separated() -> None:
+    # LaTeX PDFs have no space characters: each word is just placed a little further right.
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    pdf.setFont("Helvetica", 10)
+    x = 50.0
+    for word in ("attention", "is", "all"):
+        pdf.drawString(x, 800, word)
+        x += pdf.stringWidth(word, "Helvetica", 10) + 2.2
+    pdf.save()
+    assert extract_pdf(buffer.getvalue()).pages[0][1] == "attention is all"
