@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# ChromaDB data (contains text from uploaded documents)
+chroma_data/
+
+# Node (frontend/.gitignore covers the rest)
+node_modules/
+.next/
