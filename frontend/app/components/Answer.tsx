@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import { ChevronDown, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AskResponse, documentIdOf } from "../lib/api";
+import { AskResponse } from "../lib/api";
 import { fade } from "../lib/motion";
 import { Collapse } from "./shared";
 import ViewInPdf from "./ViewInPdf";
