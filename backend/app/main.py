@@ -9,10 +9,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app import config, embeddings, gemini, store
-from app.answering import Source, ask_model, build_prompt
+from app.answering import ask_model, build_prompt
 from app.chunking import build_chunks
 from app.llm import Provider, ProviderError
 from app.pdf import PdfError, extract_pdf
+from app.verify import Citation, verify_sources
+
+# Fixed refusals: the model's own unproven text is never shown.
+NOT_FOUND = "I couldn't find an answer to that in your documents."
+UNVERIFIED = (
+    "I couldn't back an answer with an exact quote from your documents, so I'm not showing one."
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -63,8 +70,9 @@ class AskRequest(BaseModel):
 class AskResponse(BaseModel):
     found: bool
     answer: str
-    sources: list[Source]  # not yet verified against the chunks
+    sources: list[Citation]  # every quote was found in its chunk
     passages: list[store.SearchResult]
+    dropped_sources: int = 0  # sources whose quote or chunk ID did not check out
 
 
 def get_provider() -> Provider:
@@ -178,6 +186,19 @@ def ask(
         answer = ask_model(provider, api_key, request.model or config.GEMINI_MODEL, prompt)
     except ProviderError as error:
         raise HTTPException(error.status_code, str(error)) from None
+
+    if not answer.found:
+        return AskResponse(found=False, answer=NOT_FOUND, sources=[], passages=passages)
+    citations = verify_sources(answer.sources, passages)
+    dropped = len(answer.sources) - len(citations)
+    if not citations:
+        return AskResponse(
+            found=False, answer=UNVERIFIED, sources=[], passages=passages, dropped_sources=dropped
+        )
     return AskResponse(
-        found=answer.found, answer=answer.answer, sources=answer.sources, passages=passages
+        found=True,
+        answer=answer.answer,
+        sources=citations,
+        passages=passages,
+        dropped_sources=dropped,
     )

@@ -13,8 +13,9 @@ from test_documents import client, make_pdf, upload
 SESSION = {"X-Session-ID": "session-asker-000001"}
 KEY = "fake-key-for-tests-123"
 HEADERS = {**SESSION, "X-API-Key": KEY}
+# "FIRST" is replaced by the ID of the first chunk in the prompt, so the quote verifies.
 GOOD = json.dumps(
-    {"found": True, "answer": "4821", "sources": [{"chunk_id": "c", "quote": "4821"}]}
+    {"found": True, "answer": "4821", "sources": [{"chunk_id": "FIRST", "quote": "4821"}]}
 )
 
 
@@ -30,6 +31,9 @@ class FakeProvider:
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
+        if "FIRST" in reply:
+            chunk_id = json.loads(str(args[3]))["chunks"][0]["chunk_id"]
+            reply = reply.replace("FIRST", chunk_id)
         return reply
 
 

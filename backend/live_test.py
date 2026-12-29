@@ -52,7 +52,9 @@ try:
             continue
         print(f"found: {body['found']}\nanswer: {body['answer']}")
         for source in body["sources"]:
-            print(f"  source {source['chunk_id']}\n    quote: {source['quote']!r}")
+            print(f"  source: {source['file_name']} p{source['page']}\n    quote: {source['quote']!r}")
+        if body["dropped_sources"]:
+            print(f"  ({body['dropped_sources']} source(s) failed verification and were dropped)")
         print("retrieved:")
         for passage in body["passages"]:
             print(f"  {passage['distance']:.3f}  {passage['file_name']} p{passage['page']}  {passage['chunk_id']}")
