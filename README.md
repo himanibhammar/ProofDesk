@@ -2,7 +2,7 @@
 
 No proof, no answer. A chatbot that answers questions from PDFs you upload, using your own AI key.
 
-**Status:** scaffold only. Upload, search and answering are not built yet.
+**Status:** PDF upload, text extraction and chunking work. Chunks are not stored yet; search and answering are not built.
 
 ## Run
 
