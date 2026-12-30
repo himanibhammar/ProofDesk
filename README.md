@@ -52,23 +52,107 @@ No `.env` file is needed. To change a setting, see [backend/.env.example](backen
 
 ## Docker and deployment
 
-No host has been chosen and the app has not been deployed. The backend image has been built and run locally with Docker:
+The app has not been deployed to a server yet. The images have been built and run locally. To run the backend image on its own:
 
 ```bash
 docker build -t proofdesk-backend backend
 docker run -p 8000:8000 -v proofdesk-data:/data proofdesk-backend
 ```
 
-The image includes the embedding model and runs as a non-root user. It listens on `$PORT` (8000 if unset). The frontend has no Dockerfile.
+The backend image includes the embedding model and runs as a non-root user. It listens on `$PORT` (8000 if unset).
 
 | Variable | Where | Local default | What to set when deploying |
 |---|---|---|---|
-| `FRONTEND_ORIGIN` | backend | `http://localhost:3000` | The frontend's public address |
+| `FRONTEND_URL` | backend | `http://localhost:3000` | The frontend's public address; several are separated by commas |
 | `DATA_DIR` | backend | `backend/` (`/data` in the image) | A folder on a persistent disk; it must be writable by the container's user |
 | `PORT` | Docker image | `8000` | Usually set by the host |
 | `NEXT_PUBLIC_API_URL` | frontend, at build time | `http://localhost:8000` | The backend's public address |
 
 Serve both over HTTPS: passwords, sign-in tokens and AI keys are sent in requests. Run one backend instance, since the data is in local files. Anyone who can reach the backend can create an account, and there is no rate limiting.
+
+### One Ubuntu EC2 server
+
+[compose.yaml](compose.yaml) runs the backend, the frontend and [Caddy](Caddyfile). Only Caddy is reachable from outside. It serves the app at `https://app.<SITE_IP>.sslip.io` and the API at `https://api.<SITE_IP>.sslip.io`, where `<SITE_IP>` is the public IP with dashes. [sslip.io](https://sslip.io) resolves those names to the IP, so no domain is needed.
+
+1. Launch an Ubuntu 24.04 instance with at least 4 GB of memory (for example `t3.medium`) and 20 GB of disk. Give it an Elastic IP, so the address does not change.
+2. In its security group, allow ports 80 and 443 from anywhere, and port 22 from your own IP only.
+3. Connect with SSH, then install Docker and get the code:
+
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y docker.io docker-compose-v2 docker-buildx git
+   git clone <your repository URL> proofdesk
+   cd proofdesk
+   ```
+
+4. Set the address and start:
+
+   ```bash
+   echo "SITE_IP=$(curl -s https://checkip.amazonaws.com | tr . -)" > .env
+   cat .env
+   sudo docker compose up -d --build
+   ```
+
+5. Open `https://app.<SITE_IP>.sslip.io`. The first visit may need a minute while Caddy gets certificates.
+
+To check or update it:
+
+```bash
+sudo docker compose ps
+sudo docker compose logs -f           # add a service name to see only one
+git pull && sudo docker compose up -d --build
+```
+
+Accounts and documents are in the `data` volume, and certificates in `caddy_data`. Both survive restarts and updates. `sudo docker compose down -v` deletes them. If the public IP changes, update `.env` and run `up -d --build` again, because the API address is built into the frontend.
+
+### Backend only on EC2, frontend elsewhere
+
+[compose.backend.yaml](compose.backend.yaml) runs only the backend and [Caddy](Caddyfile.backend), which serves the API at `https://api.<SITE_IP>.sslip.io`. The backend's own port is not published. Accounts and documents are kept in the `data` volume, mounted at `/data`.
+
+1. Launch an Ubuntu 24.04 `t2.micro` with 20 GB of disk and an Elastic IP. Allow ports 80 and 443 from anywhere, and port 22 from your own IP only.
+2. Connect with SSH. A `t2.micro` has 1 GB of memory, so add swap first:
+
+   ```bash
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+   sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+
+3. Install Docker and get the code:
+
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y docker.io docker-compose-v2 docker-buildx git
+   git clone <your repository URL> proofdesk
+   cd proofdesk
+   ```
+
+4. Set the two addresses and start. Replace the frontend address with yours, without a path:
+
+   ```bash
+   echo "SITE_IP=$(curl -s https://checkip.amazonaws.com | tr . -)" > .env
+   echo "FRONTEND_URL=https://your-project.vercel.app" >> .env
+   cat .env
+   sudo docker compose -f compose.backend.yaml up -d --build
+   ```
+
+5. Check `https://api.<SITE_IP>.sslip.io/health`, which should show `{"status":"ok"}`.
+6. On the frontend host (for Vercel: import the repository and set **Root Directory** to `frontend`), set `NEXT_PUBLIC_API_URL=https://api.<SITE_IP>.sslip.io` and deploy. If the site's address differs from `FRONTEND_URL`, edit `.env` and run the `up` command again. Preview deployments have other addresses, so they are refused unless listed.
+
+To see logs or update:
+
+```bash
+sudo docker compose -f compose.backend.yaml logs -f
+git pull && sudo docker compose -f compose.backend.yaml up -d --build
+```
+
+If the backend cannot write to `/data` (a volume first created by another user), run:
+
+```bash
+sudo docker compose -f compose.backend.yaml run --rm --no-deps --user root backend chown -R proofdesk /data
+```
+
+In a local test limited to 1 CPU and 650 MB of memory, one PDF of 300 generated text pages was indexed in under 3 minutes without running out of memory. Several uploads at once need more, and a `t2.micro` slows down when its CPU credits run out.
 
 ## Accounts
 

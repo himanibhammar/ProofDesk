@@ -1,0 +1,8 @@
+# Caddy gets and renews the HTTPS certificates itself, and redirects HTTP to HTTPS.
+app.{$SITE_IP}.sslip.io {
+	reverse_proxy frontend:3000
+}
+
+api.{$SITE_IP}.sslip.io {
+	reverse_proxy backend:8000
+}

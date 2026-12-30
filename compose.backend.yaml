@@ -1,0 +1,32 @@
+# Backend only, for a frontend hosted elsewhere: Caddy takes HTTPS traffic for the API.
+# Needs SITE_IP and FRONTEND_URL in .env. The full one-server setup is in compose.yaml.
+name: proofdesk
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env}
+    volumes:
+      # users.db and the Chroma data. A new volume copies the image's /data,
+      # which the non-root user owns.
+      - data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_IP: ${SITE_IP:?Set SITE_IP in .env}
+    volumes:
+      - ./Caddyfile.backend:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates and their keys
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

@@ -12,7 +12,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 
 # Download the embedding model now, so the container does not need to at startup.
-RUN python -c "from app.embeddings import get_model; get_model()"
+# Some files are saved readable by root only; the app runs as another user.
+RUN python -c "from app.embeddings import get_model; get_model()" \
+    && chmod -R a+rX /app/model_cache
 
 # Run without root. Only the data folder needs to be writable.
 RUN useradd --create-home proofdesk && mkdir /data && chown proofdesk /data

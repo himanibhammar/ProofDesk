@@ -39,7 +39,7 @@ app = FastAPI(title="ProofDesk", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[config.FRONTEND_ORIGIN],
+    allow_origins=config.FRONTEND_ORIGINS,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
     # Lets the page tell "sign in again" apart from a rejected AI key: both are 401.

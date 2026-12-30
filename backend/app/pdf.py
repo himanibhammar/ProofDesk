@@ -66,6 +66,7 @@ def extract_pdf(data: bytes) -> ExtractedPdf:
                     pages.append((number, text))
                 elif page.images:
                     has_images = True
+                page.close()  # frees the page's cached layout, or memory grows per page
     except Exception as error:
         # pdfplumber wraps pdfminer's exception, so look inside it.
         cause = error.args[0] if error.args else None

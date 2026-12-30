@@ -1,0 +1,38 @@
+# One server: Caddy takes HTTPS traffic and passes it to the other two.
+# SITE_IP is the server's public IP with dashes, for example 203-0-113-10.
+name: proofdesk
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      FRONTEND_ORIGIN: https://app.${SITE_IP:?Set SITE_IP in .env}.sslip.io
+    volumes:
+      # A new named volume copies the image's /data, which the non-root user owns.
+      - data:/data
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${SITE_IP:?Set SITE_IP in .env}.sslip.io
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_IP: ${SITE_IP:?Set SITE_IP in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates and their keys
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

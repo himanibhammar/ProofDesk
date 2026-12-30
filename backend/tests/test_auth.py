@@ -126,7 +126,7 @@ def test_logout_ends_only_that_sign_in() -> None:
 
 
 def test_the_page_can_read_the_sign_in_header_across_origins() -> None:
-    response = client.get("/documents", headers={"Origin": config.FRONTEND_ORIGIN})
+    response = client.get("/documents", headers={"Origin": config.FRONTEND_ORIGINS[0]})
     assert "WWW-Authenticate" in response.headers["access-control-expose-headers"]
 
 

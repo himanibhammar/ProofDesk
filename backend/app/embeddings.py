@@ -15,7 +15,8 @@ def get_model() -> TextEmbedding:
 
 def embed_passages(texts: list[str]) -> list[list[float]]:
     """Vectors for document chunks."""
-    return [vector.tolist() for vector in get_model().passage_embed(texts)]
+    vectors = get_model().passage_embed(texts, batch_size=config.EMBED_BATCH_SIZE)
+    return [vector.tolist() for vector in vectors]
 
 
 def embed_query(question: str) -> list[float]:
