@@ -3,7 +3,7 @@ import { clearAuth, getAuth, saveAuth } from "./auth";
 import { clearPdfs } from "./pdfStore";
 import { PROVIDERS, ProviderId } from "./providers";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 export type DocumentInfo = {
   document_id: string;

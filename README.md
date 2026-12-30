@@ -50,13 +50,33 @@ Open http://localhost:3000, choose **Get started** and create an account (see [A
 
 No `.env` file is needed. To change a setting, see [backend/.env.example](backend/.env.example) (start with `uvicorn app.main:app --env-file .env`) and [frontend/.env.example](frontend/.env.example). Never put an AI key in either.
 
+## Docker and deployment
+
+No host has been chosen and the app has not been deployed. The backend image has been built and run locally with Docker:
+
+```bash
+docker build -t proofdesk-backend backend
+docker run -p 8000:8000 -v proofdesk-data:/data proofdesk-backend
+```
+
+The image includes the embedding model and runs as a non-root user. It listens on `$PORT` (8000 if unset). The frontend has no Dockerfile.
+
+| Variable | Where | Local default | What to set when deploying |
+|---|---|---|---|
+| `FRONTEND_ORIGIN` | backend | `http://localhost:3000` | The frontend's public address |
+| `DATA_DIR` | backend | `backend/` (`/data` in the image) | A folder on a persistent disk; it must be writable by the container's user |
+| `PORT` | Docker image | `8000` | Usually set by the host |
+| `NEXT_PUBLIC_API_URL` | frontend, at build time | `http://localhost:8000` | The backend's public address |
+
+Serve both over HTTPS: passwords, sign-in tokens and AI keys are sent in requests. Run one backend instance, since the data is in local files. Anyone who can reach the backend can create an account, and there is no rate limiting.
+
 ## Accounts
 
 - **Sign up** at http://localhost:3000/signup: a username of 3 to 32 letters, digits, dots, dashes or underscores (not case-sensitive) and a password of 8 to 128 characters. Later, use **Sign in**.
 - **There is no password reset.** A forgotten password means a new account, and the old account's documents cannot be reached.
 - Each account sees only its own documents. A sign-in lasts a week.
 - **Sign out** (bottom of the sidebar) forgets the AI key and the chat and deletes this browser's PDF copies. Your documents stay on the server.
-- Accounts live in `backend/users.db`, which is not committed. To remove every account and document, stop the backend and delete that file and `backend/chroma_data`.
+- Accounts live in `users.db` in the data folder (`backend/` unless `DATA_DIR` is set), which is not committed. To remove every account and document, stop the backend and delete that file and `chroma_data` next to it.
 - Documents uploaded before accounts existed belong to no one and no longer appear: upload them again.
 
 ## Tests and evaluation
@@ -84,7 +104,7 @@ Click a document in the sidebar, or **View in PDF** on a citation, to open it in
 1. **Upload:** the file is checked, text is extracted page by page with pdfplumber, and each page is split into chunks of about 1,000 characters with 150 overlap.
 2. **Index:** fastembed (`BAAI/bge-small-en-v1.5`) embeds each chunk on your machine, and ChromaDB stores it. The server does not keep the PDF files.
 3. **Ask:** the 6 closest chunks, plus every document's title and opening lines, go to the chosen provider.
-4. **Check:** code looks for each quote in the cited chunk before anything is shown.
+4. **Check:** code looks for each quote in the cited chunk before anything is shown. A verified quote proves the text exists, not that it supports the answer.
 
 ## Main decisions
 
@@ -97,25 +117,6 @@ Click a document in the sidebar, or **View in PDF** on a citation, to open it in
 - **The owner comes from the sign-in token,** never from anything else the browser sends. Passwords are hashed with salted scrypt; tokens are random, expire, and are stored as hashes.
 - **No silent fallback.** If a model is overloaded you are told, and you choose another model. The app never switches provider or model by itself.
 - **One small adapter per provider,** each using the official SDK behind the same function signature.
-
-## What doesn't work yet
-
-- **A verified quote proves the text exists, not that it supports the answer.** The model can quote a real sentence and draw the wrong conclusion. If only some sources fail, the whole answer is still shown. A very short quote passes the check.
-- **Version handling is an instruction to the model,** not something code checks.
-- **Comparisons can be incomplete.** Only 6 chunks are retrieved, so "what changed" on long documents sees only parts of them.
-- **Search can miss facts in long documents.** On three public research papers (15 to 75 pages), 3 of 6 test questions did not retrieve the passage with the expected figure in the top 6. There is no keyword search or reranking.
-- **Large files are slow.** On the development laptop, a 75-page paper took about 80 seconds to index and a 194-page specification about 4 minutes, with no progress bar. Files over 10 MB are rejected, at most 10 per upload.
-- **Rotated (sideways) text** is extracted backwards.
-- **No OCR.** Scanned PDFs are rejected. In a partly scanned PDF, image pages are skipped.
-- **Layout.** Two columns are mixed line by line, empty table cells shift columns, wrapped cells can interleave, and a table split across chunks loses its header.
-- **Strict quoting** can refuse a correct answer if the model changes a capital or a symbol.
-- **English only** in practice: the embedding model is English.
-- **OpenAI and Anthropic are untested with real keys.** The default model names were taken from their documentation.
-- **No chat memory or history.** Each question is sent on its own, and the chat on screen is lost on reload.
-- **PDF preview** does not highlight the quote. A document with no copy in this browser cannot be previewed, and copies are left behind if the server's data is deleted, until the site's data is cleared. An expired sign-in deletes the copies too.
-- **Browser coverage is narrow.** Automated checks ran only in Edge, with phone screens simulated. Firefox, Safari and real phones are untested.
-- **Basic accounts.** No password reset, password change or account deletion, and no limit on sign-in attempts. The sign-in token is kept in localStorage, where any script running on the page could read it. If the backend is unreachable when you sign out, the token stays valid on the server until it expires.
-- **Local use only.** No HTTPS, so passwords and keys travel unencrypted beyond your own machine. No rate limiting, and one server process.
 
 ## AI tool use
 

@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config
+from app import accounts, config
 from app.main import app, get_provider
 from test_documents import make_pdf
 
@@ -176,3 +176,8 @@ def test_one_user_cannot_list_delete_or_ask_about_anothers_documents() -> None:
         app.dependency_overrides.clear()
     assert "4821" not in sent[0] and "secret.pdf" not in sent[0]
     assert len(client.get("/documents", headers=priya).json()["documents"]) == 1
+
+
+def test_a_missing_data_folder_is_created(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "USERS_DB", str(tmp_path / "new" / "users.db"))
+    assert accounts.register("first-user", "password-123") is not None

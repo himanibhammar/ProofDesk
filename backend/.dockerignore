@@ -1,0 +1,14 @@
+# The Dockerfile copies only requirements.txt and app/. This also keeps secrets
+# and local data out of the files sent to the builder.
+.env
+.env.*
+**/.env
+**/.env.*
+.venv
+**/__pycache__
+.pytest_cache
+.pytest_tmp
+chroma_data
+users.db*
+**/users.db*
+model_cache

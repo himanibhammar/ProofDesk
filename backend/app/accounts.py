@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from app import config
 
@@ -32,6 +33,8 @@ CREATE TABLE IF NOT EXISTS tokens (
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
     """One connection for one operation: commits on success, then closes."""
+    # SQLite creates the file but not its folder.
+    Path(config.USERS_DB).parent.mkdir(parents=True, exist_ok=True)
     database = sqlite3.connect(config.USERS_DB)
     try:
         database.executescript(SCHEMA)
