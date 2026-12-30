@@ -10,9 +10,10 @@ from app import config
 from app.chunking import build_chunks, split_text
 from app.main import app
 from app.pdf import PdfError, extract_pdf
+from users import auth
 
 client = TestClient(app)
-HEADERS = {"X-Session-ID": "test-session-0000000001"}
+HEADERS = auth("uploader")
 
 
 def make_pdf(*pages: list[str], password: str | None = None) -> bytes:
@@ -91,12 +92,6 @@ def test_file_count_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "MAX_FILES", 1)
     pdf = make_pdf(["Hello"])
     assert upload(("a.pdf", pdf), ("b.pdf", pdf)).status_code == 400
-
-
-def test_session_id_is_required() -> None:
-    pdf = make_pdf(["Hello"])
-    assert upload(("a.pdf", pdf), headers={}).status_code == 422
-    assert upload(("a.pdf", pdf), headers={"X-Session-ID": "short"}).status_code == 422
 
 
 def test_wide_gaps_become_column_marks() -> None:

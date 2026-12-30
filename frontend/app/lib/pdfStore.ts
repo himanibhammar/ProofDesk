@@ -45,6 +45,11 @@ export async function deletePdf(documentId: string): Promise<void> {
   await inStore("readwrite", (store) => store.delete(documentId)).catch(() => {});
 }
 
+/** Remove every copy, when the user signs out. */
+export async function clearPdfs(): Promise<void> {
+  await inStore("readwrite", (store) => store.clear()).catch(() => {});
+}
+
 /** The saved copy, or undefined if there is none. Throws if storage cannot be used. */
 export function getPdf(documentId: string): Promise<Blob | undefined> {
   return inStore<Blob | undefined>("readonly", (store) => store.get(documentId));

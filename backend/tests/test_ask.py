@@ -9,8 +9,9 @@ from app import config, gemini
 from app.llm import ProviderError
 from app.main import app, get_provider
 from test_documents import client, make_pdf, upload
+from users import auth
 
-SESSION = {"X-Session-ID": "session-asker-000001"}
+SESSION = auth("asker")  # signed in, but with no AI key
 KEY = "fake-key-for-tests-123"
 HEADERS = {**SESSION, "X-API-Key": KEY}
 # "FIRST" is replaced by the ID of the first chunk in the prompt, so the quote verifies.

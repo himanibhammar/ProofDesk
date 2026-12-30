@@ -54,7 +54,7 @@ export default function Chat({ turns, selection, onSelect, onView }: Props) {
         >
           <div className="flex flex-col items-end">
             <p className="text-xs text-muted-foreground">You · {turn.askedAt}</p>
-            <p className="mt-1 max-w-[85%] rounded-lg bg-muted px-4 py-2.5 break-words whitespace-pre-wrap">
+            <p className="glass glass-tint mt-1 max-w-[85%] rounded-lg px-4 py-2.5 break-words whitespace-pre-wrap">
               {turn.question}
             </p>
           </div>
@@ -62,7 +62,7 @@ export default function Chat({ turns, selection, onSelect, onView }: Props) {
             <span className="hidden size-8 shrink-0 place-items-center rounded-md bg-primary text-white sm:grid">
               <Layers aria-hidden className="size-4" />
             </span>
-            <div aria-live="polite" className="min-w-0 flex-1">
+            <div aria-live="polite" className="glass min-w-0 flex-1 rounded-lg p-4">
               <p className="mb-1 text-sm font-semibold">ProofDesk</p>
               {turn.error ? (
                 <ErrorNote message={turn.error} />

@@ -1,6 +1,7 @@
 // Calls to the FastAPI backend. The types mirror the Pydantic models in backend/app.
+import { clearAuth, getAuth, saveAuth } from "./auth";
+import { clearPdfs } from "./pdfStore";
 import { PROVIDERS, ProviderId } from "./providers";
-import { getSessionId } from "./session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -47,10 +48,20 @@ export function documentIdOf(response: AskResponse, source: Citation): string | 
   return response.passages.find((passage) => passage.chunk_id === source.chunk_id)?.document_id;
 }
 
-/** Send a request with the session ID. Throws an Error whose message can be shown to the user. */
+/** Forget everything this browser holds for the user, then start afresh at the sign-in page. */
+async function endSession(): Promise<void> {
+  clearAuth();
+  await clearPdfs();
+  // A full page load, not a route change: it drops the AI key, the chat and any upload.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/signin");
+}
+
+/** Send a request as the signed-in user. Throws an Error whose message can be shown. */
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set("X-Session-ID", getSessionId());
+  const token = getAuth()?.token;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let response: Response;
   try {
@@ -59,6 +70,13 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
     throw new Error(`Cannot reach the backend at ${API_URL}. Check that it is running.`);
   }
   if (response.ok) return response;
+
+  // Only our own sign-in check sends this header; a rejected AI key is also a 401.
+  // The token is compared so an old request cannot end a newer sign-in.
+  if (response.status === 401 && response.headers.has("WWW-Authenticate")) {
+    if (getAuth()?.token === token) await endSession();
+    throw new Error("Please sign in again.");
+  }
 
   const body = await response.json().catch(() => null);
   // Our own errors send a string. FastAPI's validation errors (422) send a list.
@@ -69,6 +87,30 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
     );
   }
   throw new Error(`The backend failed with error ${response.status}. Check its terminal.`);
+}
+
+/** Create an account or sign in to one, and remember the token. */
+export async function signIn(mode: "register" | "login", username: string, password: string) {
+  const response = await request(`/auth/${mode}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  saveAuth(await response.json());
+}
+
+export async function signOut(): Promise<void> {
+  const token = getAuth()?.token;
+  clearAuth();
+  if (token) {
+    // If the backend cannot be reached, still sign out here; the token expires by itself.
+    await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => {});
+  }
+  await endSession();
 }
 
 export async function listDocuments(): Promise<DocumentInfo[]> {

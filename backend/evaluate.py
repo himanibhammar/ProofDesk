@@ -26,11 +26,10 @@ from fastapi.testclient import TestClient
 from reportlab.pdfgen import canvas
 
 from app import config
-from app.main import app
+from app.main import app, require_user
 from app.verify import contains_quote
 
 BACKEND = Path(__file__).parent
-HEADERS = {"X-Session-ID": "evaluation-session-01"}
 QUOTA_LIMIT = 2  # stop after this many questions in a row hit the quota
 
 Ask = Callable[[str], tuple[int, dict]]  # question -> (HTTP status, response body)
@@ -129,9 +128,11 @@ def main() -> None:
 
     config.CHROMA_DIR = tempfile.mkdtemp(prefix="proofdesk-eval-")
     try:
+        # No account is needed in-process: every request counts as one local test user.
+        app.dependency_overrides[require_user] = lambda: "evaluation"
         client = TestClient(app)
         files = [("files", (name, data, "application/pdf")) for name, data in pdfs]
-        for result in client.post("/documents", files=files, headers=HEADERS).json()["documents"]:
+        for result in client.post("/documents", files=files).json()["documents"]:
             if result["status"] != "ok":
                 raise SystemExit(f"{result['file_name']}: {result['message']}")
 
@@ -139,7 +140,7 @@ def main() -> None:
             response = client.post(
                 "/ask",
                 json={"question": question, "model": args.model},
-                headers={**HEADERS, "X-API-Key": api_key},
+                headers={"X-API-Key": api_key},
             )
             return response.status_code, response.json()
 

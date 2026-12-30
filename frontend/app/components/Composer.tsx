@@ -30,7 +30,7 @@ export default function Composer({ ref, value, onChange, onSubmit, onUpload, can
   }
 
   return (
-    <form onSubmit={submit} className="rounded-lg border border-input bg-white p-2 shadow-sm focus-within:border-teal">
+    <form onSubmit={submit} className="glass rounded-lg p-2 focus-within:border-teal">
       <Textarea
         ref={ref}
         value={value}

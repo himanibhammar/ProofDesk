@@ -16,6 +16,10 @@ The app ships with no AI key. Pick a provider in **Settings**, paste your own ke
 
 OpenAI and Anthropic are covered by tests that run their official SDKs against a fake network, so their requests and error handling are checked but no real answer has been seen. All three get the same prompt, quote verification and refusal. Defaults can be changed with the `*_MODEL` variables in [backend/.env.example](backend/.env.example); the page still shows the built-in name.
 
+## Note on accounts
+
+Accounts were added beyond the assignment brief, so that each user's documents stay private. No test account is needed: sign up on your own machine at http://localhost:3000/signup.
+
 ## Setup from a fresh clone
 
 You need Git, Python 3.13, Node.js 24, an API key for [Gemini](https://aistudio.google.com/apikey), [OpenAI](https://platform.openai.com/api-keys) or [Anthropic](https://platform.claude.com/settings/keys), and internet access for installing and for the first start.
@@ -42,9 +46,18 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000, click **Add key**, choose your provider, paste your key, upload PDFs and ask. Use `localhost`, not `127.0.0.1`: the backend only accepts that origin. Sample PDFs are in [documents/](documents).
+Open http://localhost:3000, choose **Get started** and create an account (see [Accounts](#accounts)). In the app, click **Add key**, choose your provider, paste your key, upload PDFs and ask. Use `localhost`, not `127.0.0.1`: the backend only accepts that origin. Sample PDFs are in [documents/](documents).
 
 No `.env` file is needed. To change a setting, see [backend/.env.example](backend/.env.example) (start with `uvicorn app.main:app --env-file .env`) and [frontend/.env.example](frontend/.env.example). Never put an AI key in either.
+
+## Accounts
+
+- **Sign up** at http://localhost:3000/signup: a username of 3 to 32 letters, digits, dots, dashes or underscores (not case-sensitive) and a password of 8 to 128 characters. Later, use **Sign in**.
+- **There is no password reset.** A forgotten password means a new account, and the old account's documents cannot be reached.
+- Each account sees only its own documents. A sign-in lasts a week.
+- **Sign out** (bottom of the sidebar) forgets the AI key and the chat and deletes this browser's PDF copies. Your documents stay on the server.
+- Accounts live in `backend/users.db`, which is not committed. To remove every account and document, stop the backend and delete that file and `backend/chroma_data`.
+- Documents uploaded before accounts existed belong to no one and no longer appear: upload them again.
 
 ## Tests and evaluation
 
@@ -64,7 +77,7 @@ The last two use Gemini only.
 
 Click a document in the sidebar, or **View in PDF** on a citation, to open it in your browser's built-in PDF viewer at that page. The quote is not highlighted.
 
-**Copies of the PDFs you upload stay in this browser** (IndexedDB) until you delete the document in ProofDesk or clear the site's data. The backend does not keep the files. On a shared computer, delete your documents when you finish. Documents uploaded before this feature, or from another browser, have no copy: delete and upload them again to preview.
+**Copies of the PDFs you upload stay in this browser** (IndexedDB) until you delete the document, sign out, or clear the site's data. The backend does not keep the files. On a shared computer, sign out when you finish. Documents uploaded before this feature, or from another browser, have no copy: delete and upload them again to preview.
 
 ## How it works
 
@@ -76,12 +89,12 @@ Click a document in the sidebar, or **View in PDF** on a citation, to open it in
 ## Main decisions
 
 - **Local embeddings.** Uploading needs no key and sends nothing to an AI provider.
-- **ChromaDB is the only store.** No second database to keep in step.
+- **ChromaDB holds the documents, SQLite holds the accounts.** The only link between them is the user ID on each chunk.
 - **Chunks never cross pages,** so every citation has exactly one page number.
 - **Quotes are checked, never repaired.** A quote must be one continuous span of the cited chunk, ignoring only spaces and line breaks. File and page come from stored data, not the model. Fuzzy matching would accept a changed number.
 - **Fixed refusals.** If no source survives, the model's text is not shown.
 - **Key in memory only.** It is sent in the `X-API-Key` header and never stored or logged. Reloading the page forgets it.
-- **Sessions, not accounts.** A random ID in localStorage separates users. It is not a login.
+- **The owner comes from the sign-in token,** never from anything else the browser sends. Passwords are hashed with salted scrypt; tokens are random, expire, and are stored as hashes.
 - **No silent fallback.** If a model is overloaded you are told, and you choose another model. The app never switches provider or model by itself.
 - **One small adapter per provider,** each using the official SDK behind the same function signature.
 
@@ -98,17 +111,21 @@ Click a document in the sidebar, or **View in PDF** on a citation, to open it in
 - **Strict quoting** can refuse a correct answer if the model changes a capital or a symbol.
 - **English only** in practice: the embedding model is English.
 - **OpenAI and Anthropic are untested with real keys.** The default model names were taken from their documentation.
-- **No chat history:** each question stands alone.
-- **Local use only.** No login, HTTPS or rate limiting, and one server process.
+- **No chat memory or history.** Each question is sent on its own, and the chat on screen is lost on reload.
+- **PDF preview** does not highlight the quote. A document with no copy in this browser cannot be previewed, and copies are left behind if the server's data is deleted, until the site's data is cleared. An expired sign-in deletes the copies too.
+- **Browser coverage is narrow.** Automated checks ran only in Edge, with phone screens simulated. Firefox, Safari and real phones are untested.
+- **Basic accounts.** No password reset, password change or account deletion, and no limit on sign-in attempts. The sign-in token is kept in localStorage, where any script running on the page could read it. If the backend is unreachable when you sign out, the token stays valid on the server until it expires.
+- **Local use only.** No HTTPS, so passwords and keys travel unencrypted beyond your own machine. No rate limiting, and one server process.
 
 ## AI tool use
 
-- **Claude Code:** implementation and tests.
+- **Claude Code:** implementation, tests and documentation.
 - **Claude chat:** planning and review.
 - **ChatGPT:** an initial plan.
 
 ## Built from
 
+- The landing page's ink reveal was inspired by the Abyssal ink-reveal design on [motionsites.ai](https://motionsites.ai).
 - [shadcn/ui](https://ui.shadcn.com) (MIT): the components in `frontend/components/ui/` and `frontend/hooks/`, added with its CLI. The sidebar follows the structure of its [sidebar block](https://ui.shadcn.com/blocks/sidebar). `use-mobile.ts` was rewritten to pass lint.
 - [Base UI](https://base-ui.com), [Lucide](https://lucide.dev) icons, [Motion](https://motion.dev) and the Geist font.
 - The official `google-genai`, `openai` and `anthropic` Python SDKs.

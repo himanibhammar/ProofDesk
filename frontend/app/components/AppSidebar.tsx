@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { FileText, Layers, MessageSquarePlus, Settings, Trash2, Upload } from "lucide-react";
+import { FileText, Layers, LogOut, MessageSquarePlus, Settings, Trash2, Upload } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +21,8 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { rise } from "../lib/motion";
+import { signOut } from "../lib/api";
+import { useUsername } from "../lib/auth";
 import { Library } from "../lib/useDocuments";
 
 type Props = {
@@ -37,6 +39,7 @@ type Props = {
 export default function AppSidebar(props: Props) {
   const { library, onNewConversation, canStartNew, onUpload, onSettings } = props;
   const [filter, setFilter] = useState("");
+  const username = useUsername();
   const { setOpenMobile } = useSidebar();
   const { documents, busy, error } = library;
   const matches = documents?.filter((document) =>
@@ -161,6 +164,14 @@ export default function AppSidebar(props: Props) {
             <SidebarMenuButton tooltip="Settings" onClick={closeThen(onSettings)}>
               <Settings />
               <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Sign out" onClick={() => signOut()}>
+              <LogOut />
+              <span className="min-w-0 truncate">
+                Sign out <span className="text-sidebar-foreground/60">({username})</span>
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

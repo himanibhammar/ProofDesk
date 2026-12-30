@@ -1,4 +1,4 @@
-"""All ChromaDB access. Every read, search and delete is filtered by session ID."""
+"""All ChromaDB access. Every read, search and delete is filtered by the owner's user ID."""
 
 import threading
 from functools import lru_cache
@@ -49,20 +49,20 @@ def _collection() -> Collection:
     return _open(config.CHROMA_DIR)[1]
 
 
-def _both(session_id: str, key: str, value: str) -> dict:
-    """A Chroma filter: this session AND key == value."""
-    return {"$and": [{"session_id": session_id}, {key: value}]}
+def _both(user_id: str, key: str, value: str) -> dict:
+    """A Chroma filter: this user's AND key == value."""
+    return {"$and": [{"user_id": user_id}, {key: value}]}
 
 
-def add_document(session_id: str, chunks: list[Chunk], page_count: int) -> str | None:
+def add_document(user_id: str, chunks: list[Chunk], page_count: int) -> str | None:
     """Embed and save one document's chunks.
 
-    If this session already has the same file, save nothing and return its file name.
+    If this user already has the same file, save nothing and return its file name.
     """
     collection = _collection()
     with _write_lock:
         duplicate = collection.get(
-            where=_both(session_id, "file_hash", chunks[0].file_hash),
+            where=_both(user_id, "file_hash", chunks[0].file_hash),
             limit=1,
             include=["metadatas"],
         )
@@ -76,7 +76,7 @@ def add_document(session_id: str, chunks: list[Chunk], page_count: int) -> str |
         )
         metadatas = [
             {
-                "session_id": session_id,
+                "user_id": user_id,
                 "document_id": chunk.document_id,
                 "file_name": chunk.file_name,
                 "file_hash": chunk.file_hash,
@@ -99,9 +99,9 @@ def add_document(session_id: str, chunks: list[Chunk], page_count: int) -> str |
     return None
 
 
-def list_documents(session_id: str) -> list[DocumentInfo]:
+def list_documents(user_id: str) -> list[DocumentInfo]:
     """Rebuild the document list from chunk metadata, sorted by file name."""
-    records = _collection().get(where={"session_id": session_id}, include=["metadatas"])
+    records = _collection().get(where={"user_id": user_id}, include=["metadatas"])
     documents: dict[str, DocumentInfo] = {}
     for metadata in records["metadatas"]:
         document_id = str(metadata["document_id"])
@@ -117,9 +117,9 @@ def list_documents(session_id: str) -> list[DocumentInfo]:
     return sorted(documents.values(), key=lambda document: document.file_name)
 
 
-def delete_document(session_id: str, document_id: str) -> bool:
-    """Delete a document's chunks. False if this session has no such document."""
-    where = _both(session_id, "document_id", document_id)
+def delete_document(user_id: str, document_id: str) -> bool:
+    """Delete a document's chunks. False if this user has no such document."""
+    where = _both(user_id, "document_id", document_id)
     collection = _collection()
     if not collection.get(where=where, limit=1, include=[])["ids"]:
         return False
@@ -127,12 +127,12 @@ def delete_document(session_id: str, document_id: str) -> bool:
     return True
 
 
-def search(session_id: str, question: str, k: int) -> list[SearchResult]:
-    """The k chunks of this session closest to the question, closest first."""
+def search(user_id: str, question: str, k: int) -> list[SearchResult]:
+    """The k chunks of this user closest to the question, closest first."""
     found = _collection().query(
         query_embeddings=[embeddings.embed_query(question)],
         n_results=k,
-        where={"session_id": session_id},
+        where={"user_id": user_id},
         include=["documents", "metadatas", "distances"],
     )
     return [

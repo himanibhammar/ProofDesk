@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from app import config, embeddings
+from app import accounts, config, embeddings
+from users import TEST_USERS, token_for
 
 LOCAL = ("127.0.0.1", "::1", "localhost")
 
@@ -29,5 +30,13 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def temporary_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give every test its own empty ChromaDB, so tests never touch real data."""
+    """Give every test its own empty databases, so tests never touch real data."""
     monkeypatch.setattr(config, "CHROMA_DIR", str(tmp_path / "chroma"))
+    monkeypatch.setattr(config, "USERS_DB", str(tmp_path / "users.db"))
+    with accounts.connect() as database:
+        for user_id in TEST_USERS:
+            database.execute("INSERT INTO users VALUES (?, ?, x'', x'')", (user_id, user_id))
+            database.execute(
+                "INSERT INTO tokens VALUES (?, ?, 1e12)",
+                (accounts.token_digest(token_for(user_id)), user_id),
+            )

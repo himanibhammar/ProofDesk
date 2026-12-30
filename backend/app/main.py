@@ -1,20 +1,26 @@
 import hashlib
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import config, embeddings, store
+from app import accounts, config, embeddings, store
 from app.answering import ask_model, build_prompt
 from app.chunking import build_chunks
 from app.llm import Provider, ProviderError
 from app.pdf import PdfError, extract_pdf
 from app.providers import PROVIDERS
 from app.verify import Citation, verify_sources
+
+USERNAME = re.compile(r"[A-Za-z0-9_.-]{3,32}")
+PASSWORD_LENGTH = (8, 128)
 
 # Fixed refusals: the model's own unproven text is never shown.
 NOT_FOUND = "I couldn't find an answer to that in your documents."
@@ -36,10 +42,43 @@ app.add_middleware(
     allow_origins=[config.FRONTEND_ORIGIN],
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
+    # Lets the page tell "sign in again" apart from a rejected AI key: both are 401.
+    expose_headers=["WWW-Authenticate"],
 )
 
-# The browser generates this ID; it separates one user's documents from another's.
-SessionId = Annotated[str, Header(alias="X-Session-ID", pattern=r"^[A-Za-z0-9_-]{16,64}$")]
+
+@app.exception_handler(RequestValidationError)
+def hide_rejected_values(request: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's default 422 repeats what was sent, which could be a password."""
+    detail = [{"loc": item["loc"], "msg": item["msg"]} for item in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
+def bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:
+    """The token from "Authorization: Bearer <token>", or an empty string."""
+    scheme, _, token = (authorization or "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
+
+
+def require_user(token: Annotated[str, Depends(bearer_token)]) -> str:
+    """The signed-in user's ID. Ownership comes only from here, never from the client."""
+    user_id = accounts.user_for_token(token) if token else None
+    if user_id is None:
+        raise HTTPException(401, "Please sign in.", headers={"WWW-Authenticate": "Bearer"})
+    return user_id
+
+
+UserId = Annotated[str, Depends(require_user)]
+
+
+class Credentials(BaseModel):
+    username: str
+    password: str
+
+
+class SignedIn(BaseModel):
+    token: str
+    username: str
 
 
 class Health(BaseModel):
@@ -100,7 +139,39 @@ def health() -> Health:
     return Health(status="ok")
 
 
-def process_file(file: UploadFile, session_id: str) -> UploadResult:
+# Plain `def`: password hashing is slow on purpose, so it runs in a thread.
+@app.post("/auth/register", status_code=201)
+def register(credentials: Credentials) -> SignedIn:
+    shortest, longest = PASSWORD_LENGTH
+    if not USERNAME.fullmatch(credentials.username):
+        raise HTTPException(
+            400, "Use 3 to 32 letters, digits, dots, dashes or underscores for the username."
+        )
+    if not shortest <= len(credentials.password) <= longest:
+        raise HTTPException(400, f"Use a password of {shortest} to {longest} characters.")
+    token = accounts.register(credentials.username, credentials.password)
+    if token is None:
+        raise HTTPException(409, "That username is taken.")
+    return SignedIn(token=token, username=credentials.username)
+
+
+@app.post("/auth/login")
+def login(credentials: Credentials) -> SignedIn:
+    result = None
+    if len(credentials.password) <= PASSWORD_LENGTH[1]:
+        result = accounts.login(credentials.username, credentials.password)
+    if result is None:
+        raise HTTPException(401, "Wrong username or password.")
+    token, username = result
+    return SignedIn(token=token, username=username)
+
+
+@app.post("/auth/logout", status_code=204, dependencies=[Depends(require_user)])
+def logout(token: Annotated[str, Depends(bearer_token)]) -> None:
+    accounts.logout(token)
+
+
+def process_file(file: UploadFile, user_id: str) -> UploadResult:
     """Validate, extract, chunk and store one file. A bad file only affects its own result."""
     file_name = file.filename or "unnamed.pdf"
     # Read one byte past the limit: enough to know the file is too large.
@@ -127,7 +198,7 @@ def process_file(file: UploadFile, session_id: str) -> UploadResult:
         size=config.CHUNK_SIZE,
         overlap=config.CHUNK_OVERLAP,
     )
-    existing = store.add_document(session_id, chunks, pdf.page_count)
+    existing = store.add_document(user_id, chunks, pdf.page_count)
     if existing is not None:
         return UploadResult(
             file_name=file_name,
@@ -148,33 +219,33 @@ def process_file(file: UploadFile, session_id: str) -> UploadResult:
 
 # A plain `def` makes FastAPI run this in a thread, so parsing does not block the server.
 @app.post("/documents")
-def upload_documents(files: list[UploadFile], session_id: SessionId) -> UploadResponse:
+def upload_documents(files: list[UploadFile], user_id: UserId) -> UploadResponse:
     if len(files) > config.MAX_FILES:
         raise HTTPException(400, f"Upload at most {config.MAX_FILES} files at a time.")
-    return UploadResponse(documents=[process_file(file, session_id) for file in files])
+    return UploadResponse(documents=[process_file(file, user_id) for file in files])
 
 
 @app.get("/documents")
-def list_documents(session_id: SessionId) -> DocumentList:
-    return DocumentList(documents=store.list_documents(session_id))
+def list_documents(user_id: UserId) -> DocumentList:
+    return DocumentList(documents=store.list_documents(user_id))
 
 
 @app.delete("/documents/{document_id}", status_code=204)
-def delete_document(document_id: str, session_id: SessionId) -> None:
-    # Another session's document gets the same 404, so its existence is not revealed.
-    if not store.delete_document(session_id, document_id):
+def delete_document(document_id: str, user_id: UserId) -> None:
+    # Another user's document gets the same 404, so its existence is not revealed.
+    if not store.delete_document(user_id, document_id):
         raise HTTPException(404, "Document not found.")
 
 
 @app.post("/ask")
 def ask(
     request: AskRequest,
-    session_id: SessionId,
+    user_id: UserId,
     api_key: Annotated[str, Depends(require_api_key)],
     provider: Annotated[Provider, Depends(get_provider)],
 ) -> AskResponse:
     question = request.question.strip()
-    documents = store.list_documents(session_id)
+    documents = store.list_documents(user_id)
     if not documents:
         return AskResponse(
             found=False,
@@ -183,7 +254,7 @@ def ask(
             passages=[],
         )
 
-    passages = store.search(session_id, question, config.SEARCH_K)
+    passages = store.search(user_id, question, config.SEARCH_K)
     prompt = build_prompt(question, documents, passages)
     try:
         model = request.model or PROVIDERS[request.provider].default_model

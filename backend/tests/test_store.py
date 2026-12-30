@@ -1,8 +1,9 @@
 from app import config, embeddings, store
 from test_documents import client, make_pdf, upload
+from users import auth
 
-ALICE = {"X-Session-ID": "session-alice-000001"}
-BOB = {"X-Session-ID": "session-bob-00000002"}
+ALICE = auth("alice")
+BOB = auth("bob")
 
 # One topic per page, so there are more chunks than SEARCH_K.
 TOPICS = [
@@ -30,7 +31,7 @@ def test_upload_then_list() -> None:
     assert document["opening"] == "Title line"
 
 
-def test_same_file_is_rejected_within_a_session_only() -> None:
+def test_same_file_is_rejected_for_one_user_only() -> None:
     pdf = make_pdf(["Same content"])
     first, second = upload(("a.pdf", pdf), ("copy.pdf", pdf), headers=ALICE).json()["documents"]
     assert first["status"] == "ok"
@@ -40,12 +41,12 @@ def test_same_file_is_rejected_within_a_session_only() -> None:
     assert upload(("a.pdf", pdf), headers=BOB).json()["documents"][0]["status"] == "ok"
 
 
-def test_sessions_cannot_see_search_or_delete_each_others_documents() -> None:
+def test_users_cannot_see_search_or_delete_each_others_documents() -> None:
     upload(("secret.pdf", make_pdf(["The door code is 4821."])), headers=ALICE)
     document_id = stored(ALICE)[0]["document_id"]
 
     assert stored(BOB) == []
-    assert store.search(BOB["X-Session-ID"], "What is the door code?", 4) == []
+    assert store.search("bob", "What is the door code?", 4) == []
     assert client.delete(f"/documents/{document_id}", headers=BOB).status_code == 404
     assert len(stored(ALICE)) == 1
 
@@ -57,7 +58,7 @@ def test_delete_removes_the_document_and_allows_reupload() -> None:
 
     assert client.delete(f"/documents/{document_id}", headers=ALICE).status_code == 204
     assert stored(ALICE) == []
-    assert store.search(ALICE["X-Session-ID"], "Delete me", 4) == []
+    assert store.search("alice", "Delete me", 4) == []
     assert client.delete(f"/documents/{document_id}", headers=ALICE).status_code == 404
     assert upload(("a.pdf", pdf), headers=ALICE).json()["documents"][0]["status"] == "ok"
 
@@ -71,7 +72,7 @@ def test_search_finds_the_right_page_among_more_chunks_than_k() -> None:
         ("When do I get paid?", 7),
         ("Where can I leave my bike?", 8),
     ]:
-        results = store.search(ALICE["X-Session-ID"], question, config.SEARCH_K)
+        results = store.search("alice", question, config.SEARCH_K)
         assert len(results) == config.SEARCH_K
         assert results[0].page == page
         assert results[0].file_name == "handbook.pdf"
@@ -97,5 +98,5 @@ def test_title_is_embedded_with_every_chunk_but_not_stored(monkeypatch) -> None:
     upload(("a.pdf", make_pdf(["Travel Handbook"], ["Claims close after a month."])), headers=ALICE)
 
     assert embedded[1] == "Travel Handbook\nClaims close after a month."
-    results = store.search(ALICE["X-Session-ID"], "When do claims close?", 2)
+    results = store.search("alice", "When do claims close?", 2)
     assert sorted(r.text for r in results) == ["Claims close after a month.", "Travel Handbook"]

@@ -9,6 +9,7 @@ import {
   listDocuments,
   uploadDocuments,
 } from "./api";
+import { getAuth } from "./auth";
 import { deletePdf, savePdf } from "./pdfStore";
 
 /** The document list and everything that changes it. */
@@ -60,12 +61,16 @@ export function useDocuments() {
       if (busy || files.length === 0) return;
       setResults([]);
       run("Uploading and indexing…", async () => {
+        const token = getAuth()?.token;
         const uploaded = await uploadDocuments(files);
         setResults(uploaded);
         // The backend answers in the order the files were sent. Saving is not waited for,
         // so a slow or broken browser store cannot hold up the app.
         uploaded.forEach((result, index) => {
-          if (result.document_id) void savePdf(result.document_id, files[index]);
+          // Not if the user signed out while the upload was running.
+          if (result.document_id && getAuth()?.token === token) {
+            void savePdf(result.document_id, files[index]);
+          }
         });
       });
     },

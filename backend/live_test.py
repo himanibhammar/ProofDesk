@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app import config
-from app.main import app
+from app.main import app, require_user
 
 sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles cannot print every symbol
 
@@ -33,18 +33,19 @@ warnings.simplefilter("error", getpass.GetPassWarning)
 api_key = getpass.getpass("Gemini API key (hidden): ").strip()
 
 config.CHROMA_DIR = tempfile.mkdtemp(prefix="proofdesk-live-")
-headers = {"X-Session-ID": "live-test-session-01"}
+# No account is needed in-process: every request counts as one local test user.
+app.dependency_overrides[require_user] = lambda: "live-test"
 try:
     client = TestClient(app)
     files = [("files", (f.name, f.read_bytes(), "application/pdf")) for f in pdfs]
-    for result in client.post("/documents", files=files, headers=headers).json()["documents"]:
+    for result in client.post("/documents", files=files).json()["documents"]:
         print(f"{result['file_name']}: {result['status']} {result['message']}")
 
     while question := input("\nQuestion (empty to quit): ").strip():
         response = client.post(
             "/ask",
             json={"question": question, "model": args.model},
-            headers={**headers, "X-API-Key": api_key},
+            headers={"X-API-Key": api_key},
         )
         body = response.json()
         if response.status_code != 200:

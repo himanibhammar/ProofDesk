@@ -12,6 +12,9 @@ __pycache__/
 # ChromaDB data (contains text from uploaded documents)
 chroma_data/
 
+# Accounts: password and token hashes
+users.db*
+
 # Downloaded embedding model
 model_cache/
 
